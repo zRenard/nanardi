@@ -684,7 +684,11 @@ a {
 .decade-seg-nanarvet-2025{background:#DC143C}
 
 /* No-awards and temporal helpers to replace inline-styled divs */
-.no-awards{padding:8px;color:#6c757d;font-style:italic}
+.no-awards {
+    padding: 8px;
+    color: #6c757d;
+    font-style: italic;
+}
 .temporal-inner{padding:8px 0}
 .temporal-header{margin-bottom:12px}
 

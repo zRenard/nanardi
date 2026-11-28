@@ -14,3 +14,5 @@ Pour exécuter le projet localement :
 npm install
 npm start
 ```
+
+Les pull requests vers `main` sont vérifiées par la CI : validation et minification du HTML, du JavaScript et du CSS, sans déploiement.
