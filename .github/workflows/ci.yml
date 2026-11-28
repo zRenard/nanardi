@@ -43,4 +43,4 @@ jobs:
       - name: Validate minified JavaScript
         run: npx eslint index.js
       - name: Validate minified CSS
-        run: npx stylelint --config .stylelintrc.minified.json index.css
+        run: npx stylelint index.css

@@ -43,7 +43,7 @@ echo "Validating minified HTML"
 npx htmlhint out/index.html
 echo "-----------------------------------"
 echo "Validating minified CSS"
-npx stylelint --config .stylelintrc.minified.json out/index.css
+npx stylelint out/index.css
 echo "-----------------------------------"
 echo "Validation complete."
 
