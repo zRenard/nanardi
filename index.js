@@ -189,10 +189,14 @@ $(document).ready(function() {
 
     table.on('draw.nanardiInfoPlacement', moveInfoToTopRow);
 
+    // Retire le filtre du lien direct ; défini plus bas, avec les autres filtres.
+    let clearFilmFilter = () => {};
+
     // Force instant filtering on each typed character.
     $(document)
         .off('input.nanardiInstantSearch', 'div.dt-search input, div.dataTables_filter input')
         .on('input.nanardiInstantSearch', 'div.dt-search input, div.dataTables_filter input', function () {
+            clearFilmFilter();
             table.search(this.value, {
                 caseInsensitive: true,
                 regex: false,
@@ -276,8 +280,35 @@ $(document).ready(function() {
         }
     );
     
+    // Lien direct vers un film : ?film=<identifiant IMDb> n'affiche que ce film
+    let currentFilmId = new URL(window.location.href).searchParams.get('film');
+    const getImdbId = (row) => ($(row).find('td[links]').attr('data-imdb') || '').match(/tt\d+/)?.[0];
+    const linkedRow = table.rows().nodes().toArray().find((row) => getImdbId(row) === currentFilmId);
+
+    clearFilmFilter = () => {
+        if (!currentFilmId) return;
+        currentFilmId = null;
+        $('#filmFilter').prop('hidden', true);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('film');
+        window.history.replaceState(null, '', url);
+    };
+
+    if (currentFilmId && linkedRow) {
+        $.fn.dataTable.ext.search.push((settings, data, dataIndex) =>
+            !currentFilmId || getImdbId(table.row(dataIndex).node()) === currentFilmId);
+        $('#filmFilterTitle').text($(linkedRow).find('td').eq(1).text().trim());
+        $('#filmFilter').prop('hidden', false);
+        $('#filmFilterClear').on('click', () => {
+            clearFilmFilter();
+            table.draw();
+        });
+        document.getElementById('filmFilter').scrollIntoView();
+    }
+
     // Add click handlers to award badges
     $('.award-badge[data-award-type]').on('click', function() {
+        clearFilmFilter();
         const awardType = $(this).attr('data-award-type');
         
         // Toggle filter: if clicking the same badge, remove filter

@@ -227,6 +227,14 @@ main {
     outline-offset: 2px;
 }
 
+.film-filter {
+    margin: 10px 0;
+    padding: 10px;
+    background-color: #fff8e1;
+    border-radius: 6px;
+    text-align: center;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;
