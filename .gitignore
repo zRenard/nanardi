@@ -12,3 +12,4 @@ out/
 *.old
 -archives-/*
 release_notes.json
+nanardi-rating*.json
