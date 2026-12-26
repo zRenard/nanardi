@@ -19,7 +19,7 @@ const baseDir = requestedBaseDir ? join(__dirname, requestedBaseDir) : __dirname
 const isDevMode = requestedBaseDir === 'src';
 const isTestsMode = requestedBaseDir === 'tests';
 
-const PORT = Number(process.env.PORT || 3000);
+const PORT = Number(process.env.PORT || 3001);
 
 const devClients = new Set();
 const devWatchers = [];

@@ -10,10 +10,6 @@ function getAllRows() {
     return table.rows().nodes().toArray();
 }
 
-function getTitle(row) {
-    return $(row).find('td[title], td[titre]').first().text().trim();
-}
-
 function getCell(row, column) {
     return $(table.cell(row, column).node());
 }
@@ -297,80 +293,28 @@ $(document).ready(function() {
     
     // Lien direct vers un film : ?film=<identifiant IMDb> n'affiche que ce film
     let currentFilmId = new URL(window.location.href).searchParams.get('film');
-    $.fn.dataTable.ext.search.push((settings, data, dataIndex) =>
-        !currentFilmId || table.row(dataIndex).node().dataset.imdbId === currentFilmId);
-
-    const setFilmInUrl = (imdbId) => {
-        const url = new URL(window.location.href);
-        if (imdbId) url.searchParams.set('film', imdbId);
-        else url.searchParams.delete('film');
-        window.history.replaceState(null, '', url);
-    };
-
-    const showFilm = (row) => {
-        currentFilmId = row.dataset.imdbId;
-        $('#filmFilterTitle').text(getTitle(row));
-        $('#filmFilter').prop('hidden', false);
-        setFilmInUrl(currentFilmId);
-    };
+    const linkedRow = getAllRows().find((row) => row.dataset.imdbId === currentFilmId);
 
     clearFilmFilter = () => {
         if (!currentFilmId) return;
         currentFilmId = null;
         $('#filmFilter').prop('hidden', true);
-        setFilmInUrl(null);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('film');
+        window.history.replaceState(null, '', url);
     };
 
-    $('#filmFilterClear').on('click', () => {
-        clearFilmFilter();
-        table.draw();
-    });
-
-    const linkedRow = getAllRows().find((row) => row.dataset.imdbId === currentFilmId);
-    if (linkedRow) {
-        showFilm(linkedRow);
+    if (currentFilmId && linkedRow) {
+        $.fn.dataTable.ext.search.push((settings, data, dataIndex) =>
+            !currentFilmId || table.row(dataIndex).node().dataset.imdbId === currentFilmId);
+        $('#filmFilterTitle').text($(linkedRow).find('td').eq(1).text().trim());
+        $('#filmFilter').prop('hidden', false);
+        $('#filmFilterClear').on('click', () => {
+            clearFilmFilter();
+            table.draw();
+        });
         document.getElementById('filmFilter').scrollIntoView();
-    } else {
-        // Identifiant inconnu : afficher toute la liste
-        currentFilmId = null;
     }
-
-    // Nanar au hasard, parmi les films que laissent passer la recherche et le filtre d'award
-    $('#randomFilm').on('click', () => {
-        const previousId = currentFilmId;
-        clearFilmFilter();
-        table.draw();
-
-        const unratedOnly = $('#randomUnrated').prop('checked');
-        const candidates = table.rows({ search: 'applied' }).nodes().toArray().filter((row) =>
-            !unratedOnly || movieRating.getRating(getTitle(row), row.dataset.imdbId) === 0);
-        if (!candidates.length) {
-            movieRating.showInfoDialog('Aucun film ne correspond aux filtres actifs.', 'Nanar au hasard');
-            return;
-        }
-
-        // Ne pas retomber sur le film déjà affiché, sauf s'il est le seul
-        const others = candidates.filter((row) => row.dataset.imdbId !== previousId);
-        const pool = others.length ? others : candidates;
-        showFilm(pool[Math.floor(Math.random() * pool.length)]);
-        table.draw();
-        document.querySelector('.controls-section').scrollIntoView();
-    });
-
-    // Copie du lien direct vers un film
-    $('#liste tbody').on('click', '.copy-link', async function () {
-        const url = new URL(window.location.pathname, window.location.origin);
-        url.searchParams.set('film', this.closest('tr').dataset.imdbId);
-        try {
-            await navigator.clipboard.writeText(url.href);
-        } catch (error) {
-            // Presse-papiers refusé ou indisponible : donner le lien à copier à la main
-            movieRating.showInfoDialog(url.href, 'Lien vers le film');
-            return;
-        }
-        const $button = $(this).text('✅').attr('aria-label', 'Lien copié');
-        setTimeout(() => $button.text('🔗').attr('aria-label', 'Copier le lien vers ce film'), 1500);
-    });
 
     // Add click handlers to award badges
     $('.award-badge[data-award-type]').on('click', function() {
@@ -507,13 +451,6 @@ $('tbody tr').each(function() {
                       '<text x="40" y="16" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#1A1A1A">JustWatch</text>' +
                       '</svg></div>');
             linksContainer.append(justwatchIcon);
-        }
-        
-        if (this.dataset.imdbId) {
-            linksContainer.append($('<button>')
-                .attr({ type: 'button', title: 'Copier le lien vers ce film', 'aria-label': 'Copier le lien vers ce film' })
-                .addClass('copy-link')
-                .text('🔗'));
         }
         
         linksCell.html(linksContainer);
