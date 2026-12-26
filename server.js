@@ -266,6 +266,11 @@ function buildCacheControlHeader(ext, requestPath) {
         return 'public, max-age=300, stale-while-revalidate=300';
     }
 
+    // Le code du site change souvent en local, où il n'a pas de version dans son URL
+    if (!requestPath.startsWith('/vendor/') && (ext === '.js' || ext === '.css')) {
+        return 'no-cache';
+    }
+
     return 'public, max-age=31536000, immutable';
 }
 

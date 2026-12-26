@@ -5,6 +5,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Les films du Nanardi</title>
+    <meta name="description" content="La galerie des films du Nanardi : affiches, images, awards et notes de nos soirées nanars.">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:title" content="Les films du Nanardi">
+    <meta property="og:description" content="Affiches, images, awards et notes de nos soirées nanars.">
+    <meta property="og:url" content="https://zrenard.com/nanardi/">
+    <meta property="og:image" content="https://zrenard.com/nanardi/media/nanard-tier-20025-thumb.png">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" href="fav.png" type="image/png">
     <link rel="stylesheet" href="vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="vendor/datatables/dataTables.bootstrap5.min.css">
@@ -71,6 +79,10 @@
             </section>
         </div>
         <div class="controls-section">
+            <div class="random-controls">
+                <button type="button" id="randomFilm" class="btn btn-primary">🎲 Nanar au hasard</button>
+                <label><input type="checkbox" id="randomUnrated"> Seulement ceux que je n'ai pas notés</label>
+            </div>
             <div class="column-controls">
                 Afficher/cacher les colonnes:
                 <a class="toggle-vis icon-visible" data-column="0">Note</a> -
@@ -85,7 +97,7 @@
         </div>
         <p id="filmFilter" class="film-filter" hidden>
             Film affiché : <strong id="filmFilterTitle"></strong>
-            <button type="button" id="filmFilterClear" class="btn btn-sm btn-secondary">Afficher tous les films</button>
+            <button type="button" id="filmFilterClear" class="btn btn-sm btn-secondary">Revenir à la liste</button>
         </p>
         <table id="liste" class="table">
             <thead>
@@ -1646,7 +1658,7 @@
     <script src="vendor/bootstrap/bootstrap.bundle.min.js"></script>
     <script src="vendor/datatables/dataTables.min.js"></script>
     <script src="vendor/datatables/dataTables.bootstrap5.min.js"></script>
-    <script src="index.js?v=2026-12-26"></script>
+    <script src="index.js"></script>
 </body>
 
 </html>

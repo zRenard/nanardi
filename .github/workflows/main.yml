@@ -91,7 +91,8 @@ jobs:
           cp goodenough.jpg deploy/
           cp fav.png deploy/
           cp -r media deploy/
-          cp -r thumbs media-manifest.json deploy/
+          cp -r thumbs large media-manifest.json deploy/
+          node scripts/version-assets.mjs deploy
       - name: 📂 Sync files
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:

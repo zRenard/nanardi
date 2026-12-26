@@ -1,5 +1,5 @@
-// Génère les vignettes WebP (thumbs/) et la liste des images par film (media-manifest.json).
-// Les originaux de media/ ne sont jamais modifiés. Seules les vignettes manquantes ou périmées sont régénérées.
+// Génère les vignettes (thumbs/) et les grandes images (large/) en WebP, ainsi que la liste des images par film (media-manifest.json).
+// Les originaux de media/ ne sont jamais modifiés. Seuls les fichiers manquants ou périmés sont régénérés.
 import { execFileSync } from 'node:child_process';
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
@@ -9,7 +9,6 @@ import sharp from 'sharp';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mediaDir = join(root, 'media');
-const thumbsDir = join(root, 'thumbs');
 
 const IMAGE = /\.(jpe?g|png|gif|webp)$/i;
 // Par ordre de préférence
@@ -17,6 +16,8 @@ const POSTERS = ['poster.jpg', 'poster.png', 'goodenough.jpg', 'goodenough.png']
 // Deux fois la taille affichée (voir index.css), pour les écrans haute densité
 const POSTER_SIZE = { width: 200, withoutEnlargement: true };
 const IMAGE_SIZE = { width: 100, height: 150, fit: 'cover' };
+const THUMB_QUALITY = 78;
+const LARGE_QUALITY = 82;
 
 // Date d'ajout de chaque image dans git : contrairement aux dates de fichiers, elle survit au checkout de la CI.
 function readAddedDates() {
@@ -63,19 +64,25 @@ for (const { name: id } of films) {
         .map(({ file }) => file);
 
     manifest[id] = { poster, images };
-    if (poster) jobs.push({ id, file: poster, size: POSTER_SIZE });
-    for (const file of images) jobs.push({ id, file, size: IMAGE_SIZE });
+    for (const file of poster ? [poster, ...images] : images) {
+        const size = file === poster ? POSTER_SIZE : IMAGE_SIZE;
+        jobs.push({ dir: 'thumbs', id, file, size, quality: THUMB_QUALITY });
+        // Les GIF, souvent animés, s'ouvrent dans leur version d'origine (voir largeUrl dans index.js)
+        if (!/\.gif$/i.test(file)) jobs.push({ dir: 'large', id, file, quality: LARGE_QUALITY });
+    }
 }
 
-// Supprime les vignettes dont l'original a disparu
-const expected = new Set(jobs.map(({ id, file }) => join(id, `${file}.webp`)));
-await mkdir(thumbsDir, { recursive: true });
-for (const entry of await readdir(thumbsDir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const path = join(entry.parentPath, entry.name);
-    if (!expected.has(path.slice(thumbsDir.length + 1))) await rm(path);
+const targetOf = ({ dir, id, file }) => join(root, dir, id, `${file}.webp`);
+
+// Supprime les fichiers générés dont l'original a disparu
+const expected = new Set(jobs.map(targetOf));
+for (const dir of ['thumbs', 'large']) {
+    await Promise.all(Object.keys(manifest).map((id) => mkdir(join(root, dir, id), { recursive: true })));
+    for (const entry of await readdir(join(root, dir), { recursive: true, withFileTypes: true })) {
+        const path = join(entry.parentPath, entry.name);
+        if (entry.isFile() && !expected.has(path)) await rm(path);
+    }
 }
-await Promise.all(Object.keys(manifest).map((id) => mkdir(join(thumbsDir, id), { recursive: true })));
 
 let generated = 0;
 let failed = 0;
@@ -83,18 +90,20 @@ const queue = [...jobs];
 await Promise.all(Array.from({ length: availableParallelism() }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
         const source = join(mediaDir, job.id, job.file);
-        const target = join(thumbsDir, job.id, `${job.file}.webp`);
+        const target = targetOf(job);
         if (await mtime(target) > await mtime(source)) continue;
         try {
-            await sharp(source).rotate().resize(job.size).webp({ quality: 78 }).toFile(target);
+            const image = sharp(source).rotate();
+            if (job.size) image.resize(job.size);
+            await image.webp({ quality: job.quality }).toFile(target);
             generated++;
         } catch (error) {
-            // Le site se rabat sur l'original quand la vignette manque
+            // Le site se rabat sur l'original quand le fichier manque
             failed++;
-            console.warn(`Vignette impossible pour media/${job.id}/${job.file} : ${error.message}`);
+            console.warn(`Conversion impossible (${job.dir}) pour media/${job.id}/${job.file} : ${error.message}`);
         }
     }
 }));
 
 await writeFile(join(root, 'media-manifest.json'), JSON.stringify(manifest));
-console.log(`${films.length} films, ${jobs.length} images : ${generated} vignettes générées, ${failed} en échec.`);
+console.log(`${films.length} films, ${jobs.length} fichiers WebP : ${generated} générés, ${failed} en échec.`);

@@ -51,7 +51,7 @@ echo "==================================="
 echo "Preparing local deployment bundle (out/)..."
 
 # Clean previously copied deployment assets in out/
-rm -rf out/vendor out/media out/thumbs
+rm -rf out/vendor out/media out/thumbs out/large
 
 # Keep the same dependency layout expected by index.html
 mkdir -p out/vendor/bootstrap
@@ -77,7 +77,8 @@ cp goodenough.jpg out/
 cp fav.png out/
 cp -r media out/
 node scripts/build-media.mjs
-cp -r thumbs media-manifest.json out/
+cp -r thumbs large media-manifest.json out/
+node scripts/version-assets.mjs out
 
 echo "-----------------------------------"
 echo "Local deployment bundle ready in out/"
