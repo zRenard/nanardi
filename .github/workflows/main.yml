@@ -64,21 +64,21 @@ jobs:
         run: pip install GitPython
       - name: 📦 Build release notes JSON
         run: python release_notes.py --num_commits 50 --output release_notes.json 
+      - name: 🖼️ Build thumbnails and media manifest
+        run: npm run build:media
       - name: � Prepare deployment files
         run: |
           mkdir -p deploy
           mkdir -p deploy/vendor/bootstrap
           mkdir -p deploy/vendor/datatables
           mkdir -p deploy/vendor/jquery
-          mkdir -p deploy/vendor/moment
 
           cp node_modules/bootstrap/dist/css/bootstrap.min.css deploy/vendor/bootstrap/
           cp node_modules/bootstrap/dist/js/bootstrap.bundle.min.js deploy/vendor/bootstrap/
-          cp node_modules/datatables.net/js/dataTables.js deploy/vendor/datatables/
-          cp node_modules/datatables.net-bs5/css/dataTables.bootstrap5.css deploy/vendor/datatables/
-          cp node_modules/datatables.net-bs5/js/dataTables.bootstrap5.js deploy/vendor/datatables/
+          cp node_modules/datatables.net/js/dataTables.min.js deploy/vendor/datatables/
+          cp node_modules/datatables.net-bs5/css/dataTables.bootstrap5.min.css deploy/vendor/datatables/
+          cp node_modules/datatables.net-bs5/js/dataTables.bootstrap5.min.js deploy/vendor/datatables/
           cp node_modules/jquery/dist/jquery.min.js deploy/vendor/jquery/
-          cp node_modules/moment/min/moment.min.js deploy/vendor/moment/
 
           cp index.html deploy/
           cp release_notes.html deploy/
@@ -91,6 +91,7 @@ jobs:
           cp goodenough.jpg deploy/
           cp fav.png deploy/
           cp -r media deploy/
+          cp -r thumbs media-manifest.json deploy/
       - name: 📂 Sync files
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:

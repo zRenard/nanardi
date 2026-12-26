@@ -15,4 +15,6 @@ npm install
 npm start
 ```
 
+`npm start` génère au préalable les vignettes WebP (`thumbs/`) et la liste des images (`media-manifest.json`) à partir de `media/`. Après avoir ajouté des images pendant que le serveur tourne, relancer `npm run build:media`.
+
 Les pull requests vers `main` sont vérifiées par la CI : validation et minification du HTML, du JavaScript et du CSS, sans déploiement.

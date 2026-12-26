@@ -51,21 +51,19 @@ echo "==================================="
 echo "Preparing local deployment bundle (out/)..."
 
 # Clean previously copied deployment assets in out/
-rm -rf out/vendor out/media
+rm -rf out/vendor out/media out/thumbs
 
 # Keep the same dependency layout expected by index.html
 mkdir -p out/vendor/bootstrap
 mkdir -p out/vendor/datatables
 mkdir -p out/vendor/jquery
-mkdir -p out/vendor/moment
 
 cp node_modules/bootstrap/dist/css/bootstrap.min.css out/vendor/bootstrap/
 cp node_modules/bootstrap/dist/js/bootstrap.bundle.min.js out/vendor/bootstrap/
-cp node_modules/datatables.net/js/dataTables.js out/vendor/datatables/
-cp node_modules/datatables.net-bs5/css/dataTables.bootstrap5.css out/vendor/datatables/
-cp node_modules/datatables.net-bs5/js/dataTables.bootstrap5.js out/vendor/datatables/
+cp node_modules/datatables.net/js/dataTables.min.js out/vendor/datatables/
+cp node_modules/datatables.net-bs5/css/dataTables.bootstrap5.min.css out/vendor/datatables/
+cp node_modules/datatables.net-bs5/js/dataTables.bootstrap5.min.js out/vendor/datatables/
 cp node_modules/jquery/dist/jquery.min.js out/vendor/jquery/
-cp node_modules/moment/min/moment.min.js out/vendor/moment/
 
 # Deploy app files (minified front core + static assets)
 for optional_file in release_notes.html release_notes.json release_notes.js release_notes.css; do
@@ -78,6 +76,8 @@ cp nanardi.png out/
 cp goodenough.jpg out/
 cp fav.png out/
 cp -r media out/
+node scripts/build-media.mjs
+cp -r thumbs media-manifest.json out/
 
 echo "-----------------------------------"
 echo "Local deployment bundle ready in out/"

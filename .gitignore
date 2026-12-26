@@ -13,3 +13,5 @@ out/
 -archives-/*
 release_notes.json
 nanardi-rating*.json
+thumbs/
+media-manifest.json

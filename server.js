@@ -215,11 +215,10 @@ const mimeTypes = {
 const vendorAssetMap = new Map([
     ['/vendor/bootstrap/bootstrap.min.css', 'node_modules/bootstrap/dist/css/bootstrap.min.css'],
     ['/vendor/bootstrap/bootstrap.bundle.min.js', 'node_modules/bootstrap/dist/js/bootstrap.bundle.min.js'],
-    ['/vendor/datatables/dataTables.js', 'node_modules/datatables.net/js/dataTables.js'],
-    ['/vendor/datatables/dataTables.bootstrap5.css', 'node_modules/datatables.net-bs5/css/dataTables.bootstrap5.css'],
-    ['/vendor/datatables/dataTables.bootstrap5.js', 'node_modules/datatables.net-bs5/js/dataTables.bootstrap5.js'],
+    ['/vendor/datatables/dataTables.min.js', 'node_modules/datatables.net/js/dataTables.min.js'],
+    ['/vendor/datatables/dataTables.bootstrap5.min.css', 'node_modules/datatables.net-bs5/css/dataTables.bootstrap5.min.css'],
+    ['/vendor/datatables/dataTables.bootstrap5.min.js', 'node_modules/datatables.net-bs5/js/dataTables.bootstrap5.min.js'],
     ['/vendor/jquery/jquery.min.js', 'node_modules/jquery/dist/jquery.min.js'],
-    ['/vendor/moment/moment.min.js', 'node_modules/moment/min/moment.min.js'],
 ]);
 
 function buildCspHeaderValue(requestPath) {
@@ -251,7 +250,11 @@ function resolveFilePathForRequest(filePath) {
         return join(__dirname, filePath);
     }
 
-    return join(baseDir, filePath);
+    const fullPath = resolve(join(baseDir, filePath));
+    if (relative(baseDir, fullPath).startsWith('..')) {
+        throw new Error('Path traversal not allowed');
+    }
+    return fullPath;
 }
 
 function buildCacheControlHeader(ext, requestPath) {
@@ -436,7 +439,7 @@ const server = createServer(async (req, res) => {
         let filePath = requestPath === '/' ? '/index.html' : requestPath;
         
         
-        filePath = filePath.split('?')[0];
+        filePath = decodeURIComponent(filePath.split('?')[0]);
         
         const fullPath = resolveFilePathForRequest(filePath);
         

@@ -10,7 +10,6 @@ export default [
                 '$': 'readonly',
                 'jQuery': 'readonly',
                 'DataTable': 'readonly',
-                'moment': 'readonly',
                 'bootstrap': 'readonly',
                 'window': 'readonly',
                 'document': 'readonly',

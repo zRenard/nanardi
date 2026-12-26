@@ -1,6 +1,19 @@
 // Initialize DataTable
 let table;
 
+// Index des colonnes du tableau
+const COL = { note: 0, annee: 2, date: 3, award: 7 };
+
+// DataTables retire du DOM les lignes filtrées et les cellules des colonnes masquées :
+// passer par son API, et non par $('tbody tr') ou $row.find('td[...]'), pour toutes les atteindre.
+function getAllRows() {
+    return table.rows().nodes().toArray();
+}
+
+function getCell(row, column) {
+    return $(table.cell(row, column).node());
+}
+
 // Variables globales pour la navigation des images
 let currentMovieImages = [];
 let currentImageIndex = 0;
@@ -135,7 +148,7 @@ $(document).ready(function() {
                             if (typeof data === 'string') {
                                 const $tmp = $('<div>').html(data);
                                 const score = ($tmp.find('.rating-sort').text() || '').replace('/', '').trim();
-                                return score ? `${score}/5` : '';
+                                return score ? `${score}/10` : '';
                             }
                             return '';
                         } catch (err) {
@@ -264,9 +277,7 @@ $(document).ready(function() {
             }
             
             // Get the award cell (column 7)
-            const row = table.row(dataIndex).node();
-            const awardCell = $(row).find('td[award]');
-            const awardType = awardCell.attr('type');
+            const awardType = getCell(dataIndex, COL.award).attr('type');
             
             if (currentAwardFilter === 'unawarded-2026') {
                 return !awardType;
@@ -282,8 +293,7 @@ $(document).ready(function() {
     
     // Lien direct vers un film : ?film=<identifiant IMDb> n'affiche que ce film
     let currentFilmId = new URL(window.location.href).searchParams.get('film');
-    const getImdbId = (row) => ($(row).find('td[links]').attr('data-imdb') || '').match(/tt\d+/)?.[0];
-    const linkedRow = table.rows().nodes().toArray().find((row) => getImdbId(row) === currentFilmId);
+    const linkedRow = getAllRows().find((row) => row.dataset.imdbId === currentFilmId);
 
     clearFilmFilter = () => {
         if (!currentFilmId) return;
@@ -296,7 +306,7 @@ $(document).ready(function() {
 
     if (currentFilmId && linkedRow) {
         $.fn.dataTable.ext.search.push((settings, data, dataIndex) =>
-            !currentFilmId || getImdbId(table.row(dataIndex).node()) === currentFilmId);
+            !currentFilmId || table.row(dataIndex).node().dataset.imdbId === currentFilmId);
         $('#filmFilterTitle').text($(linkedRow).find('td').eq(1).text().trim());
         $('#filmFilter').prop('hidden', false);
         $('#filmFilterClear').on('click', () => {
@@ -387,15 +397,11 @@ $('tbody tr').each(function() {
         const imdbUrl = linksCell.attr('data-imdb') || '';
         const justwatchUrl = linksCell.attr('data-justwatch') || '';
         
-        // Extract IMDb ID for posters
+        // Keep the IMDb ID on the row itself: it stays reachable when columns are hidden
         if (imdbUrl) {
             const imdbIdMatch = imdbUrl.match(/\/title\/(tt\d+)/);
             if (imdbIdMatch) {
-                const imdbId = imdbIdMatch[1];
-                const posterCell = $row.find('td[poster]');
-                if (posterCell.length) {
-                    posterCell.attr('data-imdb-id', imdbId);
-                }
+                this.dataset.imdbId = imdbIdMatch[1];
             }
         }
         
@@ -451,101 +457,6 @@ $('tbody tr').each(function() {
     }
 });
 
-// Function to get directory listing via fetch
-const directoryListingCache = new Map();
-
-async function getAllDirectoryFiles(directoryPath) {
-    if (directoryListingCache.has(directoryPath)) {
-        return directoryListingCache.get(directoryPath);
-    }
-
-    try {
-        const response = await fetch(directoryPath);
-        const text = await response.text();
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(text, 'text/html');
-        const links = doc.querySelectorAll('a[href]');
-
-        const files = [];
-        for (const link of links) {
-            const href = link.getAttribute('href');
-            if (!href) continue;
-
-            const filename = href.split(/[/\\]/).pop();
-            if (!filename || filename === '.' || filename === '..') continue;
-            if (!files.includes(filename)) {
-                files.push(filename);
-            }
-        }
-
-        directoryListingCache.set(directoryPath, files);
-        return files;
-    } catch (error) {
-        console.log(`Could not list directory ${directoryPath}:`, error);
-        directoryListingCache.set(directoryPath, []);
-        return [];
-    }
-}
-
-async function getDirectoryListing(directoryPath) {
-    try {
-        const files = await getAllDirectoryFiles(directoryPath);
-        
-        const imageFiles = [];
-        for (const filename of files) {
-            // Check if it's an image file and not poster.jpg
-            if (filename.match(/\.(jpg|jpeg|png|gif|webp)$/i)) {
-                // Exclude poster.* and goodenough.* files from the additional images listing
-                if (filename.match(/^poster\.(jpg|jpeg|png)$/i) || filename.match(/^goodenough\.(jpg|jpeg|png)$/i)) {
-                    continue;
-                }
-                
-                imageFiles.push(filename);
-            }
-        };
-        
-        // Récupérer les dates de modification via requêtes HEAD
-        const imagesWithDates = await Promise.all(
-            imageFiles.map(async (filename) => {
-                try {
-                    const response = await fetch(`${directoryPath}${filename}`, { method: 'HEAD' });
-                    const lastModified = response.headers.get('Last-Modified');
-                    const timestamp = lastModified ? new Date(lastModified).getTime() : 0;
-                    
-                    return {
-                        filename,
-                        timestamp,
-                        date: lastModified
-                    };
-                } catch (error) {
-                    console.log(`Could not get date for ${filename}:`, error);
-                    return {
-                        filename,
-                        timestamp: 0,
-                        date: null
-                    };
-                }
-            })
-        );
-        
-        // Trier par date de modification (plus ancien en premier)
-        imagesWithDates.sort((a, b) => {
-            if (a.timestamp && b.timestamp) {
-                return a.timestamp - b.timestamp; // Ascending order (plus ancien d'abord)
-            }
-            if (a.timestamp) return 1;
-            if (b.timestamp) return -1;
-            return 0; // Keep original order if no dates
-        });
-        
-        // Return just the filenames in the sorted order
-        return imagesWithDates.map(img => img.filename);
-    } catch (error) {
-        console.log(`Could not list directory ${directoryPath}:`, error);
-        return [];
-    }
-}
-
 function formatImageDisplayName(filename) {
     if (!filename || typeof filename !== 'string') {
         return 'Image';
@@ -561,216 +472,88 @@ function formatImageDisplayName(filename) {
     return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 }
 
-// Initialize posters and images after IMDb IDs are set
-initializePostersAndImages();
+const FALLBACK_IMAGE = './goodenough.jpg';
 
-// Caps how many rows load their media concurrently, even if several become visible at once.
-function createLimiter(maxConcurrent) {
-    let active = 0;
-    const queue = [];
-    const runNext = () => {
-        if (active >= maxConcurrent || queue.length === 0) return;
-        active++;
-        const { fn, resolve, reject } = queue.shift();
-        Promise.resolve().then(fn).then(resolve, reject).finally(() => {
-            active--;
-            runNext();
-        });
-    };
-    return (fn) => new Promise((resolve, reject) => {
-        queue.push({ fn, resolve, reject });
-        runNext();
+const mediaUrl = (imdbId, filename) => `media/${imdbId}/${encodeURIComponent(filename)}`;
+const thumbUrl = (imdbId, filename) => `thumbs/${imdbId}/${encodeURIComponent(filename)}.webp`;
+
+// Vignette chargée à l'approche de l'écran ; se rabat sur l'original puis sur l'image par défaut.
+function createThumbnail(sources, name, className) {
+    const remaining = [...sources];
+    const $img = $('<img>')
+        .attr({ alt: name, title: name, loading: 'lazy', decoding: 'async' })
+        .addClass(className);
+    $img.on('error', () => {
+        if (remaining.length) $img.attr('src', remaining.shift());
     });
+    return $img.attr('src', remaining.shift());
 }
 
-const mediaLoadLimiter = createLimiter(4);
-
-// Assigns candidates directly to the real <img>, falling back to the next one on error.
-// Unlike a separate "tester" Image, this never downloads the winning candidate twice.
-function attachImageWithFallback($img, candidates, onExhausted) {
-    let idx = 0;
-    const tryNext = () => {
-        if (idx >= candidates.length) {
-            $img.off('error.imgFallback');
-            if (onExhausted) onExhausted();
-            return;
-        }
-        $img.attr('src', candidates[idx++]);
-    };
-    $img.off('error.imgFallback').on('error.imgFallback', tryNext);
-    tryNext();
+function showGalleryImage(index) {
+    currentImageIndex = index;
+    const image = currentMovieImages[index];
+    $('#modalPosterImg').attr('src', image.src);
+    $('#posterModalLabel').text(`${currentMovieTitle} - ${image.name}`);
+    updateNavigationButtons();
 }
 
-async function loadPosterCell(cellEl) {
-    const $this = $(cellEl);
-    const imdbId = $this.data('imdb-id');
-    if (!imdbId) return;
-
-    const directoryPath = `media/${imdbId}/`;
-    const filesInDirectory = await getAllDirectoryFiles(directoryPath);
-    const hasFile = (name) => filesInDirectory.some((f) => f.toLowerCase() === name.toLowerCase());
-
-    // Candidate poster sources (try jpg then png, then goodenough variants)
-    const posterCandidates = [];
-    if (hasFile('poster.jpg')) posterCandidates.push(`media/${imdbId}/poster.jpg`);
-    if (hasFile('poster.png')) posterCandidates.push(`media/${imdbId}/poster.png`);
-    if (hasFile('goodenough.jpg')) posterCandidates.push(`media/${imdbId}/goodenough.jpg`);
-    if (hasFile('goodenough.png')) posterCandidates.push(`media/${imdbId}/goodenough.png`);
-    // Always keep a local fallback to avoid broken image states.
-    posterCandidates.push('./goodenough.jpg', './goodenough.png');
-
-    const thumbnail = $('<img>')
-        .attr('alt', 'Poster')
-        .attr('loading', 'lazy')
-        .attr('decoding', 'async')
-        .addClass('poster-thumbnail-large');
-
-    attachImageWithFallback(thumbnail, posterCandidates, () => thumbnail.hide());
-
-    // Click handler shows modal with same source resolution strategy for modal
-    thumbnail.on('click', async function() {
-        const modalImg = $('#modalPosterImg');
-        const currentSrc = $(this).attr('src') || posterCandidates[0];
-        const movieTitle = $(this).closest('tr').find('td[title], td[titre]').first().text().trim() || 'Titre inconnu';
-        currentMovieTitle = movieTitle;
-
-        // Récupérer toutes les images du film (déclenché seulement à l'ouverture de la modale)
-        const imageFiles = await getDirectoryListing(directoryPath);
-
-        // Créer la liste des images (poster + images additionnelles)
-        currentMovieImages = [];
-        if (currentSrc) {
-            currentMovieImages.push({ src: currentSrc, name: 'Poster' });
-        }
-        for (const imageName of imageFiles) {
-            currentMovieImages.push({
-                src: `${directoryPath}${imageName}`,
-                name: formatImageDisplayName(imageName)
-            });
-        }
-
-        currentImageIndex = 0;
-
-        const modalCandidates = currentSrc ? [currentSrc, ...posterCandidates] : posterCandidates;
-        attachImageWithFallback(modalImg, modalCandidates, () => modalImg.attr('src', './goodenough.jpg'));
-
-        $('#posterModalLabel').text('Poster - ' + movieTitle);
-        updateNavigationButtons();
-        $('#posterModal').modal('show');
-    });
-
-    $this.html(thumbnail);
+function openGallery(title, images, index) {
+    currentMovieTitle = title;
+    currentMovieImages = images;
+    showGalleryImage(index);
+    $('#posterModal').modal('show');
 }
 
-async function loadImagesCell(cellEl) {
-    const $this = $(cellEl);
-    const $row = $this.closest('tr');
-    const imdbId = $row.find('td[poster]').data('imdb-id');
-    if (!imdbId) return;
+$('#modalPosterImg').on('error', function () {
+    if (this.getAttribute('src') !== FALLBACK_IMAGE) this.setAttribute('src', FALLBACK_IMAGE);
+});
 
-    const imagesContainer = $('<div>').addClass('images-container');
-    const directoryPath = `media/${imdbId}/`;
-    const imageFiles = await getDirectoryListing(directoryPath);
+// Remplit les cellules Affiche et Images à partir du manifeste généré par scripts/build-media.mjs
+async function initializePostersAndImages() {
+    // Références prises avant que DataTables ne puisse détacher des lignes ou des cellules
+    const films = $('#liste tbody tr').toArray().map((row) => ({
+        imdbId: row.dataset.imdbId,
+        title: $(row).find('td[title], td[titre]').first().text().trim() || 'Titre inconnu',
+        $poster: $(row).find('td[poster]'),
+        $images: $(row).find('td[images]')
+    }));
 
-    let imageCount = 0;
-    const maxImages = 50; // Increased limit since we're being dynamic
-
-    for (const imageName of imageFiles) {
-        if (imageCount >= maxImages) break;
-
-        const imagePath = `${directoryPath}${imageName}`;
-        const displayImageName = formatImageDisplayName(imageName);
-
-        // Load directly into the element that will be displayed (no separate "tester" fetch).
-        const loadedImg = await new Promise((resolve) => {
-            const img = new Image();
-            img.decoding = 'async';
-            img.addEventListener('load', () => resolve(img), { once: true });
-            img.addEventListener('error', () => resolve(null), { once: true });
-            img.src = imagePath;
-        });
-
-        if (!loadedImg) {
-            console.log(`Failed to load image: ${imagePath}`);
-            continue;
-        }
-
-        const thumbnail = $(loadedImg)
-            .attr('alt', displayImageName)
-            .attr('title', displayImageName)
-            .addClass('additional-image-thumbnail')
-            .on('click', async function() {
-                // Show modal with full size image
-                const modalImg = $('#modalPosterImg');
-                modalImg.attr('src', imagePath);
-
-                const movieTitle = $row.find('td[title], td[titre]').first().text().trim() || 'Titre inconnu';
-                currentMovieTitle = movieTitle;
-
-                // Récupérer toutes les images du film
-                currentMovieImages = [];
-
-                // Ajouter le poster d'abord (s'il existe)
-                const posterCell = $row.find('td[poster]');
-                const posterImg = posterCell.find('img');
-                if (posterImg.length && posterImg.attr('src')) {
-                    currentMovieImages.push({
-                        src: posterImg.attr('src'),
-                        name: 'Poster'
-                    });
-                }
-
-                // Ajouter toutes les images additionnelles
-                for (const imgName of imageFiles) {
-                    currentMovieImages.push({
-                        src: `${directoryPath}${imgName}`,
-                        name: formatImageDisplayName(imgName)
-                    });
-                }
-
-                // Trouver l'index de l'image cliquée
-                currentImageIndex = currentMovieImages.findIndex(img => img.src === imagePath);
-                if (currentImageIndex === -1) currentImageIndex = 0;
-
-                // Handle image load error in modal
-                modalImg.off('error').on('error', function() {
-                    $(this).attr('src', './goodenough.jpg');
-                });
-
-                $('#posterModalLabel').text(`${movieTitle} - ${displayImageName}`);
-                updateNavigationButtons();
-                $('#posterModal').modal('show');
-            });
-
-        imagesContainer.append(thumbnail);
-        imageCount++;
+    let manifest = {};
+    try {
+        const response = await fetch('media-manifest.json', { cache: 'no-cache' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        manifest = await response.json();
+    } catch (error) {
+        console.error('Manifeste des images indisponible (npm run build:media) :', error);
     }
 
-    $this.html(imagesContainer);
+    for (const { imdbId, title, $poster, $images } of films) {
+        const { poster = null, images = [] } = manifest[imdbId] || {};
+        const gallery = [
+            { src: poster ? mediaUrl(imdbId, poster) : FALLBACK_IMAGE, name: 'Poster' },
+            ...images.map((file) => ({ src: mediaUrl(imdbId, file), name: formatImageDisplayName(file) }))
+        ];
+
+        const posterSources = poster
+            ? [thumbUrl(imdbId, poster), mediaUrl(imdbId, poster), FALLBACK_IMAGE]
+            : [FALLBACK_IMAGE];
+        $poster.empty().append(
+            createThumbnail(posterSources, 'Poster', 'poster-thumbnail-large')
+                .on('click', () => openGallery(title, gallery, 0))
+        );
+
+        const thumbnails = images.map((file, i) =>
+            createThumbnail(
+                [thumbUrl(imdbId, file), mediaUrl(imdbId, file)],
+                gallery[i + 1].name,
+                'additional-image-thumbnail'
+            ).on('click', () => openGallery(title, gallery, i + 1)));
+        $images.empty().append($('<div>').addClass('images-container').append(thumbnails));
+    }
 }
 
-// Only fetch/build media for a row once it scrolls near the viewport, instead of for all rows at load.
-function initializePostersAndImages() {
-    const lazyOptions = { rootMargin: '300px 0px' };
-
-    const posterObserver = new IntersectionObserver((entries, observer) => {
-        for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            observer.unobserve(entry.target);
-            mediaLoadLimiter(() => loadPosterCell(entry.target));
-        }
-    }, lazyOptions);
-    $('td[poster]').each(function () { posterObserver.observe(this); });
-
-    const imagesObserver = new IntersectionObserver((entries, observer) => {
-        for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            observer.unobserve(entry.target);
-            mediaLoadLimiter(() => loadImagesCell(entry.target));
-        }
-    }, lazyOptions);
-    $('td[images]').each(function () { imagesObserver.observe(this); });
-}
+// Après l'extraction des identifiants IMDb ci-dessus
+initializePostersAndImages();
 
 // Fonction pour mettre à jour la visibilité des boutons de navigation
 function updateNavigationButtons() {
@@ -794,26 +577,12 @@ function updateNavigationButtons() {
 
 // Fonction pour afficher l'image précédente
 function showPreviousImage() {
-    if (currentImageIndex > 0) {
-        currentImageIndex--;
-        const image = currentMovieImages[currentImageIndex];
-        const modalImg = $('#modalPosterImg');
-        modalImg.attr('src', image.src);
-        $('#posterModalLabel').text(`${currentMovieTitle} - ${image.name}`);
-        updateNavigationButtons();
-    }
+    if (currentImageIndex > 0) showGalleryImage(currentImageIndex - 1);
 }
 
 // Fonction pour afficher l'image suivante
 function showNextImage() {
-    if (currentImageIndex < currentMovieImages.length - 1) {
-        currentImageIndex++;
-        const image = currentMovieImages[currentImageIndex];
-        const modalImg = $('#modalPosterImg');
-        modalImg.attr('src', image.src);
-        $('#posterModalLabel').text(`${currentMovieTitle} - ${image.name}`);
-        updateNavigationButtons();
-    }
+    if (currentImageIndex < currentMovieImages.length - 1) showGalleryImage(currentImageIndex + 1);
 }
 
 // Gestionnaires d'événements pour les boutons de navigation
@@ -852,6 +621,8 @@ class MovieRating {
         this.setupClearButton();
         this.setupExportImportButtons();
         this.updateMovieStats();
+        // Les graphiques ne sont calculés qu'à l'ouverture de la popin
+        $('#statsModal').on('show.bs.modal', () => this.renderStatsModal());
     }
 
     // Single delegated listener instead of binding click/mouseenter/mouseleave on every star of every row.
@@ -1032,17 +803,13 @@ class MovieRating {
             localStorage.removeItem(this.storageKey);
             this.setupRatingCells(); // Refresh all rating displays
             this.updateMovieStats(); // Update statistics
-            // Ensure DataTables re-reads updated DOM
-            if (typeof table !== 'undefined' && table) {
-                table.rows().invalidate().draw(false);
-            }
         } catch (err) {
             console.error('Error clearing ratings:', err);
         }
     }
 
     getTotalMovieCount() {
-        return $('tbody tr').length;
+        return getAllRows().length;
     }
 
     getRatedMovieCount() {
@@ -1067,11 +834,30 @@ class MovieRating {
         return (sum / validRatings.length).toFixed(1);
     }
 
+    // Nombre de films par type d'award
+    getAwardCounts() {
+        const counts = {};
+        for (const row of getAllRows()) {
+            const type = getCell(row, COL.award).attr('type');
+            if (type) counts[type] = (counts[type] || 0) + 1;
+        }
+        return counts;
+    }
+
+    getSummary() {
+        const countsByAward = this.getAwardCounts();
+        return {
+            totalMovies: this.getTotalMovieCount(),
+            ratedMovies: this.getRatedMovieCount(),
+            averageRating: this.getAverageRating(),
+            countsByAward,
+            awardedMovies_2025: Object.entries(countsByAward)
+                .reduce((sum, [type, count]) => (type.endsWith('-2025') ? sum + count : sum), 0)
+        };
+    }
+
     updateMovieStats() {
-        const totalMovies = this.getTotalMovieCount();
-        const ratedMovies = this.getRatedMovieCount();
-        const averageRating = this.getAverageRating();
-        const awardedMovies_2025 = $('td[award][type$="-2025"]').length;
+        const { totalMovies, ratedMovies, averageRating, awardedMovies_2025 } = this.getSummary();
         
         // Version compacte pour le footer (une seule ligne)
         let statsTextFooter = `${totalMovies} films au total`;
@@ -1086,6 +872,14 @@ class MovieRating {
             statsTextFooter += ` • Aucun film noté`;
         }
         
+        // Afficher les stats compactes en pied de page + lien vers popin
+        $('#movieStats').html(`${statsTextFooter} <br> <a href="#" class="link-light" data-bs-toggle="modal" data-bs-target="#statsModal">Statistiques</a>`);
+    }
+
+    renderStatsModal() {
+        const { totalMovies, ratedMovies, averageRating, awardedMovies_2025, countsByAward } = this.getSummary();
+        const rows = getAllRows();
+
         // Version multi-lignes pour la popin (meilleure lisibilité)
         let statsTextModal = `<div class="stats-line"><strong>${totalMovies}</strong> films au total</div>`;
         statsTextModal += `<div class="stats-line"><strong>${awardedMovies_2025}</strong> award 2025</div>`;
@@ -1100,11 +894,11 @@ class MovieRating {
         
         // Comptage des awards par type
         const awardCounts = {
-            'or-2025': { count: $('td[award][type="or-2025"]').length, label: 'Ninja d\'Or', icon: '⭐', color: '#FFD700' },
-            'cringe-2025': { count: $('td[award][type="cringe-2025"]').length, label: 'Cringe', icon: '😬', color: '#32CD32' },
-            'kong-2025': { count: $('td[award][type="kong-2025"]').length, label: 'Un petit truc en plus', icon: '🦧', color: '#FF69B4' },
-            'jaquette-2025': { count: $('td[award][type="jaquette-2025"]').length, label: 'CarJaquette', icon: '🎬', color: '#00CED1' },
-            'nanarvet-2025': { count: $('td[award][type="nanarvet-2025"]').length, label: 'Nanarvet', icon: '💀', color: '#DC143C' }
+            'or-2025': { count: countsByAward['or-2025'] || 0, label: 'Ninja d\'Or', icon: '⭐', color: '#FFD700' },
+            'cringe-2025': { count: countsByAward['cringe-2025'] || 0, label: 'Cringe', icon: '😬', color: '#32CD32' },
+            'kong-2025': { count: countsByAward['kong-2025'] || 0, label: 'Un petit truc en plus', icon: '🦧', color: '#FF69B4' },
+            'jaquette-2025': { count: countsByAward['jaquette-2025'] || 0, label: 'CarJaquette', icon: '🎬', color: '#00CED1' },
+            'nanarvet-2025': { count: countsByAward['nanarvet-2025'] || 0, label: 'Nanarvet', icon: '💀', color: '#DC143C' }
         };
         
         // Générer le bloc de statistiques d'awards
@@ -1132,8 +926,8 @@ class MovieRating {
         
         // Comptage des films par année basé sur la colonne Date
         const yearCountsByDate = {};
-        $('tbody tr').each(function() {
-            const dateCell = $(this).find('td[date]');
+        rows.forEach((row) => {
+            const dateCell = getCell(row, COL.date);
             if (!dateCell.length) return;
 
             // Priorité à data-sort-value (format YYYY-MM-DD)
@@ -1172,8 +966,8 @@ class MovieRating {
 
         // Comptage des films par année de production (colonne année)
         const yearCountsByAnnee = {};
-        $('tbody tr').each(function() {
-            const anneeCell = $(this).find('td[annee]');
+        rows.forEach((row) => {
+            const anneeCell = getCell(row, COL.annee);
             if (!anneeCell.length) return;
 
             const anneeText = anneeCell.text().trim();
@@ -1220,9 +1014,9 @@ class MovieRating {
         
         // Corrélation année de production vs awards - par type d'award
         const decadeAwardsByType = {};
-        $('tbody tr').each(function() {
-            const anneeCell = $(this).find('td[annee]');
-            const awardCell = $(this).find('td[award][type$="-2025"]');
+        rows.forEach((row) => {
+            const anneeCell = getCell(row, COL.annee);
+            const awardCell = getCell(row, COL.award).filter('[type$="-2025"]');
             
             if (anneeCell.length && awardCell.length) {
                 const anneeText = anneeCell.text().trim();
@@ -1312,8 +1106,6 @@ class MovieRating {
         const statsHtml = `<div class="stats-header">${statsTextModal}</div>${awardsBlock}<div class="stats-separator"></div>${graphDateBlock}<div class="stats-separator"></div>${graphAnneeBlock}<div class="stats-separator"></div>${temporalStatsBlock}`;
         // Injecter dans la modal
         $('#statsModalContent').html(statsHtml);
-        // Afficher les stats compactes en pied de page + lien vers popin
-        $('#movieStats').html(`${statsTextFooter} <br> <a href="#" class="link-light" data-bs-toggle="modal" data-bs-target="#statsModal">Statistiques</a>`);
     }
 
     // Crée un mini graphique en barres (SVG) des films par année
@@ -1411,21 +1203,11 @@ class MovieRating {
         this.saveRating(movieTitle, rating, imdbId);
         
         // Update the display for this movie
-        // Find the row by IMDb ID or title
-        let row;
-        
-        if (imdbId) {
-            // Find the row with the matching IMDb ID
-            row = $(`td[poster][data-imdb-id="${imdbId}"]`).closest('tr');
-        } else {
-            // Fall back to title matching if no IMDb ID
-            row = $(`tbody tr`).filter(function() {
-                return $(this).find('td[title], td[titre]').text() === movieTitle;
-            });
-        }
-        
-        // Get the first cell (rating cell) of the row
-        const ratingCell = row.find('td').first();
+        // Find the row by IMDb ID, or by title if there is none
+        const row = getAllRows().find((candidate) => (imdbId
+            ? candidate.dataset.imdbId === imdbId
+            : $(candidate).find('td[title], td[titre]').text() === movieTitle));
+        const ratingCell = row ? getCell(row, COL.note) : $();
         
         if (ratingCell.length) {
             const newRatingDisplay = this.createStarRating(movieTitle, rating, imdbId);
@@ -1452,21 +1234,11 @@ class MovieRating {
         this.updateMovieStats();
     }
 
-    extractImdbId(imdbUrl) {
-        // Extract IMDb ID from URL like "https://www.imdb.com/fr/title/tt0109098"
-        if (!imdbUrl) return null;
-        const match = imdbUrl.match(/\/title\/(tt\d+)/);
-        return match ? match[1] : null;
-    }
-
     setupRatingCells() {
-        // Find ALL td cells in rating column (might be td[note])
-        $('tbody tr').each((index, row) => {
-            const $row = $(row);
-            const $firstCell = $row.find('td').first(); // Get the first td which should be the rating cell
-            const movieTitle = $row.find('td[title], td[titre]').text();
-            const imdbUrl = $row.find('td[links]').attr('data-imdb');
-            const imdbId = this.extractImdbId(imdbUrl);
+        for (const row of getAllRows()) {
+            const $firstCell = getCell(row, COL.note);
+            const movieTitle = $(row).find('td[title], td[titre]').text();
+            const imdbId = row.dataset.imdbId || null;
             
             if (movieTitle && $firstCell.length) {
                 const currentRating = this.getRating(movieTitle, imdbId);
@@ -1475,7 +1247,7 @@ class MovieRating {
                 // Store numeric rating for DataTables sorting (orthogonal data)
                 $firstCell.attr('data-order', currentRating || 0);
             }
-        });
+        }
         // If DataTables has already been initialized, invalidate cached rows so it re-reads the DOM/html
         try {
             if (typeof table !== 'undefined' && table) {
@@ -1675,14 +1447,6 @@ class MovieRating {
                         // Refresh the display
                         this.setupRatingCells();
                         this.updateMovieStats();
-                        // Ensure DataTables re-reads updated DOM after import
-                        try {
-                            if (typeof table !== 'undefined' && table) {
-                                table.rows().invalidate().draw(false);
-                            }
-                        } catch (e) {
-                            console.log('DataTable not ready for refresh after import:', e);
-                        }
                         const ratedCount = this.getRatedMovieCount();
                         
                         this.showInfoDialog(`Import réussi ! ${ratedCount} notes importées.`, 'Import terminé');
