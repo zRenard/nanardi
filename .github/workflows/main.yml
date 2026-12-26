@@ -7,6 +7,10 @@ jobs:
   web-flow:
     name: Website Build, Validate, and Deploy
     runs-on: ubuntu-latest
+    # Two deployments must not change the remote files and state at the same time.
+    concurrency:
+      group: nanardi-production
+      cancel-in-progress: false
     steps:
       - name: 🚚 Get latest code
         uses: actions/checkout@v7
@@ -22,6 +26,8 @@ jobs:
           sed -i "s#<span id=\"updateDate\">.*</span>#<span id=\"updateDate\">$DATE_FR</span>#" index.html
       - name: Install project dependencies
         run: npm ci
+      - name: ✅ Testing deployment script
+        run: npm test
       - name: ✅ Validating HTML
         run: |
           npx htmlhint index.html
@@ -94,12 +100,10 @@ jobs:
           cp -r thumbs large media-manifest.json deploy/
           node scripts/version-assets.mjs deploy
       - name: 📂 Sync files
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
-        with:
-          server: ${{ secrets.ftp_server }}
-          username: ${{ secrets.ftp_username }}
-          password: ${{ secrets.ftp_password }}
-          server-dir: /www/nanardi/
-          local-dir: ./deploy/
-          state-name: .ftp-deploy-sync-state.json
-          dry-run: false
+        timeout-minutes: 30
+        env:
+          SFTP_SERVER: ${{ secrets.SFTP_SERVER }}
+          SFTP_USERNAME: ${{ secrets.SFTP_USERNAME }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+          SFTP_HOST_FINGERPRINTS: ${{ secrets.SFTP_HOST_FINGERPRINTS }}
+        run: node scripts/deploy-sftp.mjs ./deploy

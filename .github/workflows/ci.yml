@@ -26,6 +26,8 @@ jobs:
           node-version: '26'
       - name: Install project dependencies
         run: npm ci
+      - name: Test deployment script
+        run: npm test
       - name: Validate HTML
         run: npx htmlhint index.html
       - name: Validate JavaScript
