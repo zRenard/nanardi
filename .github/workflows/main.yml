@@ -93,7 +93,7 @@ jobs:
           cp release_notes.css deploy/
           cp index.js deploy/
           cp index.css deploy/
-          cp nanardi.png deploy/
+          cp nanardi.png nanardi.webp deploy/
           cp goodenough.jpg deploy/
           cp fav.png deploy/
           cp -r media deploy/

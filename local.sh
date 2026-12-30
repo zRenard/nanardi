@@ -72,7 +72,7 @@ for optional_file in release_notes.html release_notes.json release_notes.js rele
 	fi
 done
 
-cp nanardi.png out/
+cp nanardi.png nanardi.webp out/
 cp goodenough.jpg out/
 cp fav.png out/
 cp -r media out/
